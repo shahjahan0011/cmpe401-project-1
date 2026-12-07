@@ -1,0 +1,8 @@
+ultralytics>=8.3.0     # YOLO11; YOLO26 needs a newer release (pip install -U ultralytics)
+torch>=2.2             # macOS arm64 wheels include MPS (Apple GPU) support
+torchvision
+pandas
+matplotlib
+numpy
+pyyaml
+tabulate               # markdown tables in compare.py

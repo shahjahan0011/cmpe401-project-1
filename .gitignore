@@ -1,0 +1,10 @@
+# large training outputs / weights / data stay out of git
+runs/
+datasets/
+*.pt
+*.onnx
+*.engine
+results/challenge/
+__pycache__/
+.venv/
+.DS_Store
