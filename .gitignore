@@ -5,6 +5,8 @@ datasets/
 *.onnx
 *.engine
 results/challenge/
+results/*_probe/
 __pycache__/
 .venv/
+.ultralytics/
 .DS_Store

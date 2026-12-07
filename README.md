@@ -1,239 +1,49 @@
-# Design, Optimization, and Comparative Evaluation of Modern YOLO Models for Real-World Object Detection
+# CMPE 401 Project 1 · YOLO11 on VisDrone
 
-**CMPE 401 — Instructor-defined Project 1** · Bheema Marabai · UBC
+**Team:** Jahan Shah and Bheema Marabai
 
-Fine-tuning **YOLO11** on **VisDrone2019-DET** (drone imagery: small objects in dense scenes), with
-a loss-curve fitting analysis, controlled experiments, a theory-driven improvement cycle, and a
-multi-version YOLO comparison. Everything in this README can be regenerated with the scripts in `scripts/`.
+We fine-tune COCO-pretrained YOLO11n to detect ten object classes in aerial photographs. The first experiment tests whether higher input resolution recovers detail for small objects. A second experiment changes the training procedure of the better validation configuration.
 
-> ✏️ = fill in after the run. Delete these markers before you submit.
+## Data and evaluation
 
----
+We use the official VisDrone2019-DET splits. Ultralytics converts the scored bounding boxes to YOLO format and omits annotations marked as ignored, including classes 0 and 11. The ten evaluated classes include pedestrians, bicycles, several vehicle types, and motors.
 
-## 0. Reproducing the results
+| Split | Images | Use |
+| --- | ---: | --- |
+| Training | 640 sampled from 6,471 | Update model weights |
+| Validation | 548 | Inspect training, select checkpoints, and compare configurations |
+| Test-dev | 1,610 | Evaluate the configuration selected on validation |
 
-### Setup (tested pipeline; macOS Apple Silicon / Linux CUDA / CPU)
+Each run draws the same 640 files by sampling the sorted training filenames without replacement using seed 0. The training manifests provide the exact image IDs. All runs start from the same pretrained checkpoint, train for six epochs, and use physical batch size 16 and nominal batch size 64. SGD uses initial learning rate 0.01, momentum 0.937, weight decay 0.0005, and one warm-up epoch. The baseline linearly decays the learning rate toward 1% of its initial value. Mosaic remains enabled throughout the training budget. The runs use the Apple M5 GPU through MPS. Some MPS operations lack deterministic implementations. The short budget and single training seed limit conclusions about full-data performance and stability between runs.
+
+The training logs record box regression, classification, and distribution focal loss. Reported losses are their sum. Training loss uses augmented images, and validation loss uses unaugmented images. Compare trends across epochs when diagnosing convergence and overfitting. Ultralytics selects each checkpoint by validation fitness, which for these detection runs is mAP50–95. Standalone evaluation permits up to 500 detections per image and uses the run's input size. mAP50 averages per-class precision–recall area at IoU 0.50. mAP50–95 averages across IoU thresholds 0.50 through 0.95, so it also reflects localization accuracy.
+
+## Baseline and fitting analysis
+
+The baseline trains and evaluates at 384 pixels. The 640-image sample has 34,207 converted boxes, including 14,742 cars, 7,859 pedestrians, 541 buses, and 286 awning-tricycles. This gives the detector many objects per image but relatively few examples of some classes. YOLO11n's modest capacity and the 384-pixel input can make it harder to represent small objects.
+
+## Controlled resolution experiment
+
+The comparison raises training and evaluation resolution from 384 to 512 pixels. Model architecture, starting weights, train/validation data, epochs, batch size, optimizer, learning rate schedule, and augmentation remain fixed. Resizing each validation image so its long side matches the input size leaves 72.7% of annotated boxes with a short side below eight pixels at 384, versus 57.6% at 512. That scale is comparable to the stride of YOLO11's finest detection head, so larger inputs may improve small-object recall. The nominal square input area increases by about 78%, which also increases convolutional work.
+
+## Reproduce
+
+Use Python 3.12 and install the pinned packages. The first run downloads and converts VisDrone and fetches the COCO-pretrained YOLO11n checkpoint. On macOS, `DEVICE=mps` uses the GPU. On CUDA, set `DEVICE=0`. Leaving `DEVICE` unset auto-selects the device. On any device use the same settings for all comparisons.
 
 ```bash
-git clone <this repo> && cd cmpe401-yolo-visdrone
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python -c "import torch; print(torch.backends.mps.is_available())"   # should print True on an M-series Mac
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+
+./run_all.sh part1
+./run_all.sh part2
+./run_all.sh part3
 ```
 
-On the first training run, Ultralytics downloads VisDrone-DET (~2.3 GB) into `./datasets/VisDrone`
-and converts the annotations to YOLO format. Images with the "ignored region" (0) and "others" (11)
-categories are dropped, leaving 10 classes: pedestrian, people, bicycle, car, van, truck, tricycle,
-awning-tricycle, bus, motor.
+The experiment registry is in [`configs/experiments.yaml`](configs/experiments.yaml). `results/` stores the epoch logs, dataset manifests, metrics, and comparison tables. `report/figures/` stores the analysis figures. Trained checkpoints live in the local, Git-ignored `runs/<run>/weights/` directories and can be regenerated by training the corresponding configurations.
 
-| Split | Images | Used for |
-|---|---|---|
-| train | 6,471 | training |
-| val | 548 | model selection, all Part I–V comparisons |
-| test-dev | 1,610 | final held-out numbers (`--split test`) |
-| test-challenge | 1,580 (no public labels) | optional competition submission |
+## Sources
 
-### Pipeline
-
-| Stage | Command | What it produces |
-|---|---|---|
-| Timing probe | `./run_all.sh probe` | Checks your setup, downloads the data, and measures seconds per epoch |
-| Part I | `caffeinate -i ./run_all.sh part1` | Baseline training run, metrics, and loss figure |
-| Part II | `./run_all.sh part2` | Fit diagnosis (`results/baseline/fit_diagnosis.json`) |
-| Part III | `caffeinate -i ./run_all.sh part3` | 960-px experiment and the `part3` comparison table |
-| Part IV | `caffeinate -i ./run_all.sh part4 imp_cos_lr` (or `imp_regularize`) | Improvement run and the `part4` comparison table |
-| Part V | `caffeinate -i ./run_all.sh part5` | YOLOv8n comparison and the `part5` comparison table |
-| Final | `./run_all.sh final` | Test-dev numbers for every run |
-
-All hyperparameters are in **`configs/experiments.yaml`**. Each experiment inherits from a `base` run
-and overrides one thing; `train.py` prints that difference and stores it in `results/<run>/meta.json`.
-An interrupted run continues from its last checkpoint with `python scripts/train.py <run> --resume`.
-
-**Reproducibility:** `seed=0` and `deterministic=True`. The optimizer is pinned to SGD (lr0 0.01,
-momentum 0.937, weight decay 5e-4), so Ultralytics' `optimizer=auto` cannot switch it. Each run
-also records torch/ultralytics versions and the device in `meta.json`. Bit-exact results across
-devices (MPS vs CUDA) are not guaranteed by PyTorch, so all reported runs use one device: ✏️ *Apple M2 Pro, MPS*.
-
-**Batch size note:** the 960-px runs use `batch=8` because of memory. Ultralytics accumulates
-gradients up to the nominal batch `nbs=64` in both cases, so the effective batch size, learning rate
-and weight-decay scaling stay the same.
-
-### Repository layout
-
-```
-configs/experiments.yaml   every run's hyperparameters (single source of truth)
-scripts/train.py           train registered runs -> runs/<run>/ (weights, gitignored) + results/<run>/
-scripts/evaluate.py        mAP/P/R, per-class AP, params, GFLOPs, batch-1 latency, confusion matrix
-scripts/plot_losses.py     train-vs-val loss figures, cross-run overlays
-scripts/diagnose_fit.py    quantitative over/under-fitting diagnosis
-scripts/compare.py         comparison tables (markdown + csv) and per-class bar charts
-scripts/challenge_submit.py  VisDrone-format submission files for test-challenge
-results/                   committed summaries: results.csv, metrics_*.json, tables/
-report/figures/            figures used in this README
-```
-
----
-
-## 1. Part I — Baseline
-
-**Setting:** YOLO11n (COCO-pretrained), 640 px, 50 epochs, batch 16, SGD with lr0 = 0.01 and a
-linear decay to lr0·0.01, 3 warm-up epochs, and Ultralytics default augmentation (mosaic off for the
-last 10 epochs; HSV, scale 0.5, translate 0.1, fliplr 0.5). Seed 0.
-
-![baseline losses](report/figures/baseline_losses.png)
-
-| Metric (val) | Value |
-|---|---|
-| mAP50 | ✏️ |
-| mAP50-95 | ✏️ |
-| Precision | ✏️ |
-| Recall | ✏️ |
-| Params / GFLOPs | ✏️ |
-| Training time | ✏️ h on M2 Pro (MPS) |
-
-Per-class AP and the confusion matrix are in `results/baseline/metrics_val.json` and
-`results/baseline/val_confusion_matrix_normalized.png`.
-✏️ *Note which classes are weakest. In VisDrone these are usually bicycle, awning-tricycle and
-tricycle (small and rare), and the classes most often confused are people↔pedestrian and car↔van.*
-
----
-
-## 2. Part II — Loss curves and fitting analysis
-
-Output of `python scripts/diagnose_fit.py baseline`:
-
-| Quantity | Value |
-|---|---|
-| Val loss minimum (epoch) | ✏️ |
-| Val loss final / rise from minimum | ✏️ |
-| Val loss slope over last 20% of epochs | ✏️ %/epoch |
-| Train loss slope over last 20% of epochs | ✏️ %/epoch |
-| Val − train gap (mid → end) | ✏️ → ✏️ |
-| Best mAP50-95 (epoch) / final | ✏️ |
-| **Verdict** | ✏️ |
-
-**Convergence behaviour.** ✏️ *Describe the shape of each curve. You should see a fast drop during
-the first ~10 epochs, then a slow decline. When mosaic switches off at epoch 41, training loss steps
-down sharply. This happens because the training images become un-augmented and easier, not because
-the model learned something new. Validation loss often drops a little at the same point.*
-
-**Why train loss can sit above validation loss.** YOLO computes training loss on heavily augmented
-mosaic images, while validation uses clean, letterboxed images. The raw gap is therefore not a
-reliable overfitting signal. This analysis uses the trend instead: where validation loss reaches its
-minimum, whether it rises afterwards, and whether the gap widens.
-
-**Overfitting?** ✏️ *Overfitting looks like this: val loss reaches its minimum well before the last
-epoch and then rises, while train loss keeps falling, the gap widens, and mAP peaks and then drops.
-State which of these you observe, citing the numbers in the table.*
-
-**Underfitting?** ✏️ *Underfitting looks like this: both losses are still falling at epoch 50, they
-stay close to each other, and mAP is still rising, all at a low absolute mAP. With YOLO11n this is
-the expected outcome on VisDrone.*
-
-**Causes — dataset size and model capacity** (the spec requires both):
-- *Dataset size:* 6,471 training images is small next to COCO's 118k, but each VisDrone image
-  contains many objects (dozens to hundreds), so there are plenty of box-level training examples.
-  The harder problem is the domain shift from COCO's ground-level views to top-down drone views,
-  combined with heavy class imbalance: cars and pedestrians dominate, while awning-tricycles and buses
-  are rare. ✏️ *Explain how these factors relate to the curves you saw.*
-- *Model capacity:* YOLO11n has about 2.6M parameters. Dense scenes full of tiny objects need
-  fine-grained features, and at 640 px many VisDrone objects shrink to just a few pixels. A low-capacity
-  model at low resolution is therefore limited by **bias** (underfitting) more than by **variance**.
-  ✏️ *Confirm or refute this with your numbers. If you ran `exp_yolo11s`, cite it here.*
-
----
-
-## 3. Part III — Controlled experiment: input resolution
-
-| | |
-|---|---|
-| **Hypothesis** | VisDrone objects are tiny, and downsampling the ~2000×1500 source images to 640 px leaves many of them only a few pixels wide, below what the P3 (stride-8) head can resolve. Raising resolution to 960 px should increase recall and mAP, at roughly 2.25× the FLOPs. |
-| **Controlled variable** | `imgsz`: 640 → 960 |
-| **Held constant** | model (YOLO11n), epochs (50), optimizer, LR schedule, augmentation, seed, effective batch (nbs = 64) |
-
-✏️ Paste `results/tables/part3_val.md` here.
-
-![part 3 overlay](report/figures/overlay_part3.png)
-![part 3 per-class](report/figures/part3_val_per_class.png)
-
-**Analysis.** ✏️ *Does the gain come mainly from recall (more small objects found)? Which classes
-improve most? Small classes such as pedestrian, people and bicycle should benefit more than bus and
-truck. What does it cost in GFLOPs, latency and training time? Is the trade-off worth it for a real-time drone use case?*
-
-**Conclusion.** ✏️ *State which configuration Part IV builds on, and why.*
-
----
-
-## 4. Part IV — Iterative improvement
-
-Baseline → Experimental settings → Controlled modification → Evaluation → Analysis → Conclusion
-
-| Step | |
-|---|---|
-| **Baseline** | ✏️ the Part III winner (`exp_imgsz960` or `baseline`) — set `base:` in `experiments.yaml` |
-| **Diagnosis that motivates the change** | ✏️ the Part II verdict for this base run |
-| **Controlled modification** | ✏️ e.g. linear → **cosine LR schedule** (`imp_cos_lr`) *or* weight decay 5e-4 → 1e-3 + mixup/copy-paste (`imp_regularize`) |
-| **Everything else** | Identical: same model, resolution, epochs, seed, effective batch |
-
-**Justification (deep-learning principle).** ✏️ Keep the paragraph that matches your choice:
-
-- *Cosine LR (for underfitting / not converged):* A linear schedule lowers the LR at a constant rate,
-  so the middle of training already runs at a reduced LR. Cosine annealing keeps the LR near its peak
-  for longer, which allows larger steps across the loss landscape, then drops it smoothly near the
-  end so the weights settle into a minimum. In a fixed 50-epoch budget where the model is still
-  improving, this should lower the final validation loss and raise mAP without adding parameters.
-- *Regularization (for overfitting):* Raising L2 weight decay shrinks the weights and limits the
-  model's effective capacity. MixUp and copy-paste add training samples from the same distribution
-  as the data, especially extra instances of rare classes. Both narrow the generalization gap and
-  push the validation-loss minimum to a later epoch.
-
-✏️ Paste `results/tables/part4_val.md` here.
-
-![part 4 overlay](report/figures/overlay_part4.png)
-
-**Performance discussion.** ✏️ *Report Δ mAP50-95, Δ recall and the change in val-loss shape (did the
-minimum move later? did the slope over the final epochs change?). If the improvement is smaller than
-about 0.005 mAP, say that it may be within seed noise. A second seed (`seed: 1`) would settle the
-question if you have time.*
-
-**Conclusion.** ✏️
-
----
-
-## 5. Part V (optional) — Multi-version comparison
-
-Same data, resolution (640), epochs, optimizer, augmentation and seed. Only the architecture changes.
-
-✏️ Paste `results/tables/part5_val.md` here (the accuracy table and the efficiency table: params, GFLOPs,
-weights size, training time, batch-1 latency/FPS on the M2 Pro).
-
-✏️ *Discuss the differences. YOLO11 uses C3k2 blocks and C2PSA spatial attention; YOLOv8 uses C2f
-blocks. YOLO26 removes NMS and DFL, which targets lower latency. Compare the confusion matrices
-(`results/<run>/val_confusion_matrix_normalized.png`).*
-
----
-
-## 6. Final held-out results (VisDrone test-dev)
-
-✏️ Paste `results/tables/final_test.md` here.
-
-**VisDrone test-challenge (optional):**
-`python scripts/challenge_submit.py <best_run> --images <test-challenge/images>` writes the
-VisDrone-format zip to `results/challenge/`. ✏️ *Score, if you submitted.*
-
----
-
-## 7. Summary
-
-✏️ *Write 4–6 sentences: the baseline score, the Part II diagnosis, the effect of the Part III
-variable, the Part IV improvement and its justification, and the best final model and its
-speed–accuracy trade-off.*
-
-## References
-
-- Ultralytics YOLO11 — https://docs.ultralytics.com/models/yolo11/
-- Ultralytics YOLO26 — https://docs.ultralytics.com/models/yolo26/
-- Ultralytics code — https://github.com/ultralytics/ultralytics
-- VisDrone dataset — https://github.com/VisDrone/VisDrone-Dataset
-- Loshchilov & Hutter, *SGDR: Stochastic Gradient Descent with Warm Restarts* (cosine LR), ICLR 2017
-- Zhang et al., *mixup: Beyond Empirical Risk Minimization*, ICLR 2018
+- [VisDrone2019-DET dataset](https://github.com/VisDrone/VisDrone-Dataset)
+- [Ultralytics VisDrone data configuration and conversion](https://docs.ultralytics.com/datasets/detect/visdrone/)
+- [Ultralytics YOLO11 documentation](https://docs.ultralytics.com/models/yolo11/)

@@ -3,7 +3,7 @@
 Examples
 --------
   python scripts/train.py baseline
-  python scripts/train.py exp_imgsz960 imp_cos_lr
+  python scripts/train.py exp_imgsz512 imp_cos_lr
   python scripts/train.py baseline --resume                  # continue an interrupted run
   python scripts/train.py baseline --epochs 1 --fraction 0.1 --tag timing   # quick timing probe
 """
@@ -20,8 +20,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import (  # noqa: E402
-    diff_vs_base, pick_device, resolve_run, results_dir, run_dir, train_kwargs, RUNS_DIR,
+    config_diff, pick_device, resolve_run, results_dir, run_dir, train_kwargs, RUNS_DIR,
 )
+from data_subset import training_subset  # noqa: E402
 
 
 def main() -> None:
@@ -35,6 +36,8 @@ def main() -> None:
     p.add_argument("--batch", type=int, help="override batch size (e.g. if you run out of memory)")
     p.add_argument("--tag", default="", help="suffix for the run folder, e.g. 'timing'")
     args = p.parse_args()
+    if args.resume and any(value is not None for value in (args.epochs, args.fraction, args.data, args.batch)):
+        p.error("--resume uses the saved settings. Start a new tagged run to change them.")
 
     import torch
     import ultralytics
@@ -50,24 +53,50 @@ def main() -> None:
             "epochs": args.epochs, "fraction": args.fraction, "data": args.data, "batch": args.batch,
         }.items() if v is not None}
         cfg.update(overrides)
+        if args.fraction is not None or args.data is not None:
+            cfg.pop("train_images", None)
+        rd = run_dir(out_name)
+        meta_path = results_dir(out_name) / "meta.json"
+        prev = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+        if prev and not args.resume:
+            raise SystemExit(f"{out_name} is already complete. Use a new --tag for a fresh run.")
+        base = cfg.get("base")
+        changed = {}
+        if base:
+            base_name = f"{base}_{args.tag}" if args.tag else base
+            base_meta = meta_path.parent.parent / base_name / "meta.json"
+            if base_meta.exists():
+                parent = json.loads(base_meta.read_text())["config"]
+            else:
+                parent = resolve_run(base)
+            changed = config_diff(cfg, parent)
 
         print(f"\n===== {out_name} (Part {cfg.get('part', '?')}) =====")
         print(cfg.get("description", ""))
-        changed = diff_vs_base(name)
         if changed:
-            print("Controlled modification vs", cfg["base"], "->",
-                  ", ".join(f"{k}: {a} -> {b}" for k, a, b in ((k, *v) for k, v in changed.items())))
+            print("Settings changed vs", base, "->",
+                  ", ".join(f"{key}: {before} -> {after}" for key, (before, after) in changed.items()))
 
         t0 = time.time()
+        selected = []
         if args.resume:
-            last = run_dir(out_name) / "weights" / "last.pt"
+            last = rd / "weights" / "last.pt"
             if not last.exists():
                 raise SystemExit(f"No checkpoint to resume at {last}")
-            YOLO(str(last)).train(resume=True, device=device)
+            model = YOLO(str(last))
+            model.train(resume=True, device=device)
+            cfg.update({
+                key: value for key, value in model.ckpt["train_args"].items()
+                if key in cfg and key not in {"data", "model"}
+            })
         else:
             model = YOLO(cfg["model"])
+            settings = train_kwargs(cfg)
+            if count := cfg.get("train_images"):
+                descriptor, selected = training_subset(cfg["data"], count, cfg["seed"])
+                settings["data"] = str(descriptor)
             model.train(
-                **train_kwargs(cfg),
+                **settings,
                 device=device,
                 project=str(RUNS_DIR),
                 name=out_name,
@@ -76,9 +105,9 @@ def main() -> None:
         wall = time.time() - t0
 
         # ---- save small, committable artifacts ----
-        rd, od = run_dir(out_name), results_dir(out_name)
-        meta_path = od / "meta.json"
-        prev = json.loads(meta_path.read_text()) if (args.resume and meta_path.exists()) else {}
+        od = meta_path.parent
+        if base:
+            changed = config_diff(cfg, parent)
         meta = {
             "run": out_name,
             "registry_run": name,
@@ -95,10 +124,12 @@ def main() -> None:
             "train_wall_time_s": round(prev.get("train_wall_time_s", 0) + wall, 1),
             "finished": datetime.now().isoformat(timespec="seconds"),
         }
-        meta_path.write_text(json.dumps(meta, indent=2, default=str))
         for f in ["results.csv", "args.yaml", "results.png"]:
             if (rd / f).exists():
                 shutil.copy(rd / f, od / f)
+        if selected:
+            (od / "training_images.txt").write_text("\n".join(selected) + "\n")
+        meta_path.write_text(json.dumps(meta, indent=2, default=str))
         print(f"[train] {out_name} done in {wall / 3600:.2f} h -> {rd}  (summary in {od})")
 
 

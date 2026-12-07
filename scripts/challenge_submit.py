@@ -39,17 +39,22 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
 
     imgs = sorted(x for x in Path(a.images).iterdir() if x.suffix.lower() in {".jpg", ".jpeg", ".png"})
+    if not imgs:
+        p.error("--images must contain VisDrone image files")
     print(f"[challenge] {len(imgs)} images, imgsz={imgsz}, conf={a.conf}")
+    files = []
     for r in model.predict(source=[str(i) for i in imgs], imgsz=imgsz, conf=a.conf, iou=a.iou,
                            max_det=MAX_DET, device=pick_device(a.device), stream=True, verbose=False):
         lines = []
         for (x1, y1, x2, y2), s, c in zip(r.boxes.xyxy.tolist(), r.boxes.conf.tolist(), r.boxes.cls.tolist()):
             lines.append(f"{x1:.1f},{y1:.1f},{x2 - x1:.1f},{y2 - y1:.1f},{s:.4f},{int(c) + 1},-1,-1")
-        (out / (Path(r.path).stem + ".txt")).write_text("\n".join(lines) + ("\n" if lines else ""))
+        path = out / (Path(r.path).stem + ".txt")
+        path.write_text("\n".join(lines) + ("\n" if lines else ""))
+        files.append(path)
 
     zp = out.with_suffix(".zip")
     with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
-        for f in sorted(out.glob("*.txt")):
+        for f in sorted(files):
             z.write(f, f.name)
     print(f"[challenge] wrote {len(imgs)} result files -> {zp}")
 

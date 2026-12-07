@@ -4,7 +4,7 @@ and cross-run overlays.
 Examples
 --------
   python scripts/plot_losses.py baseline                       # one run
-  python scripts/plot_losses.py baseline exp_imgsz960 --overlay overlay_part3
+  python scripts/plot_losses.py baseline exp_imgsz512 --overlay overlay_part3
 """
 from __future__ import annotations
 

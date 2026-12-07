@@ -16,7 +16,7 @@ RUNS_DIR = ROOT / "runs"          # Ultralytics training output (gitignored, lar
 RESULTS_DIR = ROOT / "results"    # small JSON/CSV/PNG summaries (committed)
 FIG_DIR = ROOT / "report" / "figures"
 
-META_KEYS = {"base", "part", "description", "model"}
+META_KEYS = {"base", "part", "description", "model", "train_images"}
 
 
 def load_registry(path: Path = CONFIG) -> dict:
@@ -47,13 +47,8 @@ def resolve_run(name: str, registry: dict | None = None, _seen=None) -> dict:
     return cfg
 
 
-def diff_vs_base(name: str, registry: dict | None = None) -> dict:
-    """Hyperparameters that differ between a run and its base (the 'controlled modification')."""
-    registry = registry or load_registry()
-    cfg = resolve_run(name, registry)
-    if not cfg.get("base"):
-        return {}
-    parent = resolve_run(cfg["base"], registry)
+def config_diff(cfg: dict, parent: dict) -> dict:
+    """Training settings that differ between the run and its actual comparator."""
     skip = {"part", "description", "base"}
     return {
         k: (parent.get(k), cfg.get(k))

@@ -10,17 +10,18 @@
 
 common:
   data: VisDrone.yaml        # Ultralytics auto-downloads + converts VisDrone-DET (~2.3 GB) on first use
-  epochs: 50
-  imgsz: 640
-  batch: 16
-  nbs: 64                    # nominal batch: grads accumulate to an effective batch of 64,
-                             # so runs that must drop to batch 8 for memory stay comparable
+  train_images: 640         # fixed sample from the official training split, shared by all runs
+  epochs: 6
+  imgsz: 384
+  batch: 16                  # same physical batch in both resolution runs
+  nbs: 64                    # nominal batch for gradient accumulation
   optimizer: SGD             # pinned (Ultralytics "auto" may silently switch optimizers)
   lr0: 0.01
   lrf: 0.01
   momentum: 0.937
   weight_decay: 0.0005
-  warmup_epochs: 3
+  warmup_epochs: 1
+  close_mosaic: 0            # avoid an augmentation change in this short training budget
   cos_lr: false
   seed: 0
   deterministic: true
@@ -32,19 +33,17 @@ runs:
   # ---------------- Part I: baseline ----------------
   baseline:
     part: I
-    description: YOLO11n, 640 px, 50 epochs, default augmentation, SGD lr0=0.01 linear decay
+    description: YOLO11n at 384 pixels with SGD and a linear learning rate schedule
     model: yolo11n.pt
 
   # ---------------- Part III: controlled experiment ----------------
   # Variable: input resolution. Hypothesis: VisDrone objects are tiny
-  # (many < 32x32 px at native ~2000x1500), so 640 px downsampling
-  # destroys them; 960 px should raise recall / mAP on small objects.
-  exp_imgsz960:
+  # can lose detail when downsampled. Higher resolution may improve recall and AP.
+  exp_imgsz512:
     part: III
-    description: Same as baseline but imgsz=960 (only variable changed)
+    description: Raise training and evaluation resolution from 384 to 512 pixels
     base: baseline
-    imgsz: 960
-    batch: 8                 # memory; nbs=64 keeps effective batch identical
+    imgsz: 512
 
   # Optional second Part III variable: model capacity
   exp_yolo11s:
@@ -55,7 +54,7 @@ runs:
 
   # ---------------- Part IV: improvement cycle ----------------
   # Pick ONE after reading `python scripts/diagnose_fit.py baseline`.
-  # Set `base:` to whichever config won Part III (baseline or exp_imgsz960).
+  # Set `base:` to whichever config won Part III (baseline or exp_imgsz512).
 
   # If diagnosis = still converging / underfitting:
   # Cosine LR keeps the LR higher for longer in the middle of training
@@ -63,18 +62,16 @@ runs:
   imp_cos_lr:
     part: IV
     description: Part III winner + cosine LR schedule (only variable changed)
-    base: exp_imgsz960
+    base: exp_imgsz512
     cos_lr: true
 
   # If diagnosis = overfitting (val loss rises while train loss falls):
-  # stronger regularization -> larger weight decay + extra augmentation.
+  # isolate the effect of stronger weight decay.
   imp_regularize:
     part: IV
-    description: Part III winner + weight_decay 5e-4 -> 1e-3 and mixup 0.1, copy_paste 0.1
-    base: exp_imgsz960
+    description: Part III winner + weight_decay 5e-4 -> 1e-3
+    base: exp_imgsz512
     weight_decay: 0.001
-    mixup: 0.1
-    copy_paste: 0.1
 
   # ---------------- Part V (optional): other YOLO versions ----------------
   # Identical settings to `baseline`; only the architecture changes.

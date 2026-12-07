@@ -4,7 +4,7 @@ Writes results/<run>/metrics_<split>.json and copies the confusion matrices / PR
 
 Examples
 --------
-  python scripts/evaluate.py baseline exp_imgsz960
+  python scripts/evaluate.py baseline exp_imgsz512
   python scripts/evaluate.py imp_cos_lr --split test     # VisDrone test-dev (held-out, has labels)
 """
 from __future__ import annotations
@@ -18,6 +18,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import pick_device, results_dir, run_dir, RUNS_DIR  # noqa: E402
+
+MAX_DETECTIONS = 500
 
 
 def list_images(path_spec, limit: int) -> list[str]:
@@ -36,11 +38,11 @@ def list_images(path_spec, limit: int) -> list[str]:
 def latency_benchmark(model, images: list[str], imgsz: int, device: str, warmup: int = 10) -> dict:
     """Single-image (batch=1) end-to-end latency, the number that matters for real-time use."""
     for im in images[:warmup]:
-        model.predict(im, imgsz=imgsz, device=device, verbose=False)
+        model.predict(im, imgsz=imgsz, device=device, max_det=MAX_DETECTIONS, verbose=False)
     pre, inf, post, wall = [], [], [], []
     for im in images:
         t0 = time.perf_counter()
-        r = model.predict(im, imgsz=imgsz, device=device, verbose=False)[0]
+        r = model.predict(im, imgsz=imgsz, device=device, max_det=MAX_DETECTIONS, verbose=False)[0]
         wall.append((time.perf_counter() - t0) * 1000)
         pre.append(r.speed["preprocess"]); inf.append(r.speed["inference"]); post.append(r.speed["postprocess"])
     mean = lambda xs: round(sum(xs) / len(xs), 2)  # noqa: E731
@@ -81,7 +83,7 @@ def main() -> None:
         val_name = f"{name}_eval_{args.split}"
         m = model.val(
             data=cfg["data"], split=args.split, imgsz=cfg["imgsz"], batch=cfg.get("batch", 16),
-            device=device, project=str(RUNS_DIR), name=val_name, exist_ok=True, plots=True,
+            device=device, max_det=MAX_DETECTIONS, project=str(RUNS_DIR), name=val_name, exist_ok=True, plots=True,
         )
 
         names = model.names
@@ -102,6 +104,7 @@ def main() -> None:
             "weights": args.weights,
             "device": device,
             "imgsz": cfg["imgsz"],
+            "max_detections_per_image": MAX_DETECTIONS,
             "mAP50": round(float(m.box.map50), 4),
             "mAP50-95": round(float(m.box.map), 4),
             "mAP75": round(float(m.box.map75), 4),

@@ -4,8 +4,8 @@ Writes results/tables/<out>.md (paste into README) + .csv, and a per-class mAP b
 
 Examples
 --------
-  python scripts/compare.py baseline exp_imgsz960 --ref baseline --out part3
-  python scripts/compare.py exp_imgsz960 imp_cos_lr --ref exp_imgsz960 --out part4
+  python scripts/compare.py baseline exp_imgsz512 --ref baseline --out part3
+  python scripts/compare.py exp_imgsz512 imp_cos_lr --ref exp_imgsz512 --out part4
   python scripts/compare.py baseline cmp_yolov8n cmp_yolo26n --ref baseline --out part5
 """
 from __future__ import annotations
@@ -97,7 +97,7 @@ def main() -> None:
           "\n**Efficiency** (latency = batch-1 end-to-end on the evaluation device)\n", fmt(df[efficiency_cols])]
 
     # per-class mAP50-95 table + chart
-    classes = list(next(iter(per_class.values())).keys())
+    classes = list(dict.fromkeys(class_name for values in per_class.values() for class_name in values))
     pc_df = pd.DataFrame({r: [per_class[r].get(c, {}).get("mAP50-95", np.nan) for c in classes] for r in a.runs},
                          index=classes)
     md += ["\n**Per-class mAP50-95**\n", pc_df.map(lambda x: f"{x:.4f}").to_markdown(disable_numparse=True)]

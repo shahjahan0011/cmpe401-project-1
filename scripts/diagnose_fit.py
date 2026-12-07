@@ -32,35 +32,34 @@ def rel_slope(y: np.ndarray) -> float:
 def diagnose(run: str) -> dict:
     df = load(run)
     E = len(df)
+    if E < 3:
+        raise SystemExit(f"{run}: need at least three epochs for the fit diagnosis")
     tail = max(3, int(round(0.2 * E)))
     tr, va = df["train/total_loss"].to_numpy(), df["val/total_loss"].to_numpy()
     mp = df["metrics/mAP50-95(B)"].to_numpy()
 
     i_min = int(np.argmin(va))
-    rise = float((va[-1] - va[i_min]) / va[i_min])
+    rise = float((va[-1] - va[i_min]) / max(va[i_min], 1e-9))
     va_slope, tr_slope = rel_slope(va[-tail:]), rel_slope(tr[-tail:])
     gap_mid, gap_end = float(va[E // 2] - tr[E // 2]), float(va[-1] - tr[-1])
     i_best = int(np.argmax(mp))
-    map_tail_gain = float((mp[-1] - mp[-tail - 1]) / max(mp[-tail - 1], 1e-9)) if E > tail else float("nan")
+    tail_start_map = mp[-tail]
+    map_tail_gain = float((mp[-1] - tail_start_map) / tail_start_map) if tail_start_map > 0 else None
     map_drop = float((mp[i_best] - mp[-1]) / max(mp[i_best], 1e-9))
 
-    if (rise > RISE_TOL and i_min < 0.85 * E) or (map_drop > 0.02 and i_best < 0.8 * E):
-        verdict = "OVERFITTING"
-        advice = ("Validation loss bottomed out early and climbed while training loss kept falling. "
-                  "Run imp_regularize (more weight decay + augmentation); also consider fewer epochs / "
-                  "early stopping at the val-loss minimum.")
+    if tr_slope < 0 and (rise > RISE_TOL or map_drop > 0.02):
+        verdict = "POSSIBLE OVERFITTING"
+        advice = ("Training loss is falling and at least one validation measure deteriorated from its best epoch. "
+                  "Try higher weight decay and check whether validation improves.")
         suggested = "imp_regularize"
-    elif va_slope < SLOPE_TOL or map_tail_gain > MAP_GAIN_TOL:
-        verdict = "UNDERFITTING / NOT YET CONVERGED"
-        advice = ("Validation loss is still falling and mAP still rising at the last epoch, and train/val "
-                  "losses track each other: the model has not used up its capacity on this budget. "
-                  "Improve optimisation (imp_cos_lr), train longer, or add capacity/resolution "
-                  "(exp_yolo11s / exp_imgsz960).")
+    elif va_slope < SLOPE_TOL or (map_tail_gain is not None and map_tail_gain > MAP_GAIN_TOL):
+        verdict = "STILL IMPROVING AT THE TRAINING LIMIT"
+        advice = ("At least one validation measure is still improving over the final epochs. "
+                  "Try a cosine learning rate schedule at the same training budget.")
         suggested = "imp_cos_lr"
     else:
-        verdict = "CONVERGED (plateau)"
-        advice = ("Both losses have flattened and val loss did not rise: a good fit for this capacity. "
-                  "Gains now come from capacity / resolution (Part III) or a better LR schedule (imp_cos_lr).")
+        verdict = "NO CLEAR LATE IMPROVEMENT"
+        advice = "Compare a cosine learning rate schedule at the same training budget."
         suggested = "imp_cos_lr"
 
     out = {
@@ -73,7 +72,7 @@ def diagnose(run: str) -> dict:
         "gap_val_minus_train_mid": round(gap_mid, 4), "gap_val_minus_train_final": round(gap_end, 4),
         "best_mAP50-95": round(float(mp[i_best]), 4), "best_mAP_epoch": int(df["epoch"].iloc[i_best]),
         "final_mAP50-95": round(float(mp[-1]), 4),
-        "mAP_tail_gain_pct": round(100 * map_tail_gain, 2),
+        "mAP_tail_gain_pct": round(100 * map_tail_gain, 2) if map_tail_gain is not None else None,
         "verdict": verdict, "advice": advice, "suggested_part_iv_run": suggested,
         "caveat": ("YOLO train loss is measured on augmented (mosaic/HSV/scale) images, so train loss can sit "
                    "ABOVE val loss and drops sharply when mosaic is switched off for the last epochs. Judge "
