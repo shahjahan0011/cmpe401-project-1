@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import (  # noqa: E402
-    config_diff, pick_device, resolve_run, results_dir, run_dir, train_kwargs, RUNS_DIR,
+    config_diff, pick_device, resolve_run, results_dir, run_dir, train_kwargs, ROOT, RUNS_DIR,
 )
 from data_subset import training_subset  # noqa: E402
 
@@ -124,9 +124,14 @@ def main() -> None:
             "train_wall_time_s": round(prev.get("train_wall_time_s", 0) + wall, 1),
             "finished": datetime.now().isoformat(timespec="seconds"),
         }
-        for f in ["results.csv", "args.yaml", "results.png"]:
+        for f in ["results.csv", "results.png"]:
             if (rd / f).exists():
                 shutil.copy(rd / f, od / f)
+        if (rd / "args.yaml").exists():
+            args_yaml = (rd / "args.yaml").read_text().replace(f"{ROOT}/", "")
+            (od / "args.yaml").write_text(args_yaml)
+        if args.resume and (count := cfg.get("train_images")):
+            _, selected = training_subset(cfg["data"], count, cfg["seed"])
         if selected:
             (od / "training_images.txt").write_text("\n".join(selected) + "\n")
         meta_path.write_text(json.dumps(meta, indent=2, default=str))

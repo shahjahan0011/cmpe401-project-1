@@ -1,0 +1,94 @@
+{
+  "run": "exp_imgsz512",
+  "split": "test",
+  "weights": "best.pt",
+  "device": "mps",
+  "imgsz": 512,
+  "max_detections_per_image": 500,
+  "mAP50": 0.0983,
+  "mAP50-95": 0.0507,
+  "mAP75": 0.0467,
+  "precision": 0.1906,
+  "recall": 0.1392,
+  "f1": 0.1609,
+  "per_class": {
+    "pedestrian": {
+      "precision": 0.1776,
+      "recall": 0.1319,
+      "mAP50": 0.0765,
+      "mAP50-95": 0.0289
+    },
+    "people": {
+      "precision": 0.2732,
+      "recall": 0.0243,
+      "mAP50": 0.0268,
+      "mAP50-95": 0.0067
+    },
+    "bicycle": {
+      "precision": 0.0818,
+      "recall": 0.023,
+      "mAP50": 0.0121,
+      "mAP50-95": 0.0028
+    },
+    "car": {
+      "precision": 0.3503,
+      "recall": 0.4888,
+      "mAP50": 0.3927,
+      "mAP50-95": 0.2085
+    },
+    "van": {
+      "precision": 0.1701,
+      "recall": 0.1674,
+      "mAP50": 0.0866,
+      "mAP50-95": 0.0477
+    },
+    "truck": {
+      "precision": 0.1428,
+      "recall": 0.1824,
+      "mAP50": 0.079,
+      "mAP50-95": 0.0413
+    },
+    "tricycle": {
+      "precision": 0.1086,
+      "recall": 0.0132,
+      "mAP50": 0.0203,
+      "mAP50-95": 0.0128
+    },
+    "awning-tricycle": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "mAP50": 0.0082,
+      "mAP50-95": 0.0033
+    },
+    "bus": {
+      "precision": 0.3466,
+      "recall": 0.2966,
+      "mAP50": 0.2297,
+      "mAP50-95": 0.1396
+    },
+    "motor": {
+      "precision": 0.2554,
+      "recall": 0.0648,
+      "mAP50": 0.0508,
+      "mAP50-95": 0.0151
+    }
+  },
+  "params_M": 2.607,
+  "gflops": 4.2,
+  "weights_MB": 5.47,
+  "val_speed_ms_per_img": {
+    "preprocess": 0.14,
+    "inference": 0.8,
+    "loss": 0.0,
+    "postprocess": 3.2
+  },
+  "train_wall_time_h": 0.08,
+  "latency_batch1": {
+    "n_images": 100,
+    "preprocess_ms": 0.95,
+    "inference_ms": 4.33,
+    "postprocess_ms": 3.63,
+    "end_to_end_ms": 12.53,
+    "fps": 79.8
+  }
+}

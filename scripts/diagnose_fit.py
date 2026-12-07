@@ -62,6 +62,13 @@ def diagnose(run: str) -> dict:
         advice = "Compare a cosine learning rate schedule at the same training budget."
         suggested = "imp_cos_lr"
 
+    meta_path = RESULTS_DIR / run / "meta.json"
+    if suggested == "imp_cos_lr" and meta_path.exists():
+        config = json.loads(meta_path.read_text())["config"]
+        if config.get("cos_lr"):
+            advice = "This run used cosine decay. Compare its results with the linear schedule on the same split."
+            suggested = None
+
     out = {
         "run": run, "epochs": E, "tail_epochs": tail,
         "val_loss_min": round(float(va[i_min]), 4), "val_loss_min_epoch": int(df["epoch"].iloc[i_min]),
@@ -74,9 +81,8 @@ def diagnose(run: str) -> dict:
         "final_mAP50-95": round(float(mp[-1]), 4),
         "mAP_tail_gain_pct": round(100 * map_tail_gain, 2) if map_tail_gain is not None else None,
         "verdict": verdict, "advice": advice, "suggested_part_iv_run": suggested,
-        "caveat": ("YOLO train loss is measured on augmented (mosaic/HSV/scale) images, so train loss can sit "
-                   "ABOVE val loss and drops sharply when mosaic is switched off for the last epochs. Judge "
-                   "fit from trends (val minimum, slopes, gap change), not from the raw gap."),
+        "caveat": ("YOLO measures training loss on augmented images and validation loss on unaugmented images. "
+                   "Use the validation-loss trend and mAP together when judging fit."),
     }
     (RESULTS_DIR / run / "fit_diagnosis.json").write_text(json.dumps(out, indent=2))
     return out

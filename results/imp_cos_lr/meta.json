@@ -1,0 +1,45 @@
+{
+  "run": "imp_cos_lr",
+  "registry_run": "imp_cos_lr",
+  "part": "IV",
+  "description": "Part III winner + cosine LR schedule (only variable changed)",
+  "base": "exp_imgsz512",
+  "controlled_modification": {
+    "cos_lr": [
+      false,
+      true
+    ]
+  },
+  "config": {
+    "data": "VisDrone.yaml",
+    "train_images": 640,
+    "epochs": 6,
+    "imgsz": 512,
+    "batch": 16,
+    "nbs": 64,
+    "optimizer": "SGD",
+    "lr0": 0.01,
+    "lrf": 0.01,
+    "momentum": 0.937,
+    "weight_decay": 0.0005,
+    "warmup_epochs": 1,
+    "close_mosaic": 0,
+    "cos_lr": true,
+    "seed": 0,
+    "deterministic": true,
+    "patience": 100,
+    "workers": 8,
+    "plots": true,
+    "part": "IV",
+    "description": "Part III winner + cosine LR schedule (only variable changed)",
+    "model": "yolo11n.pt",
+    "base": "exp_imgsz512"
+  },
+  "device": "mps",
+  "platform": "Darwin arm64 arm",
+  "python": "3.12.14",
+  "torch": "2.15.0",
+  "ultralytics": "8.4.229",
+  "train_wall_time_s": 249.7,
+  "finished": "2026-12-06T20:31:32"
+}

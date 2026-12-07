@@ -1,0 +1,2 @@
+Run,Part,Model,imgsz,Epochs,Change vs base,mAP50,mAP50-95,Precision,Recall,F1,Params (M),GFLOPs,Weights (MB),Train time (h),Latency b=1 (ms),FPS b=1,Δ mAP50,Δ mAP50-95,Δ Recall
+exp_imgsz512,III,yolo11n,512,6,imgsz: 384→512,0.0983,0.0507,0.1906,0.1392,0.1609,2.607,4.2,5.47,0.08,12.53,79.8,0.0,0.0,0.0
