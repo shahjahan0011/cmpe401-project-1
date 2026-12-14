@@ -84,7 +84,7 @@ The experiment registry is in [`configs/experiments.yaml`](configs/experiments.y
 Both teammates contributed to the experiment comparisons, interpretation of the results, and report.
 
 - **Bheema Marabai** supplied the original YOLO11/VisDrone project, including the training and evaluation scripts, experiment configurations, and report template. [Original project import](https://github.com/shahjahan0011/cmpe401-project-1/commit/58592fcc7eb45c0e379f2cd928a0817cf78395ce)
-- **Jahan Shah** coordinated the follow-up experiments, result verification, and GitHub submission with Codex assistance on the pipeline and documentation. [Experiment results and report](https://github.com/shahjahan0011/cmpe401-project-1/commit/7918614a8d9a2cb5d61e2b50a244e91644420f09)
+- **Jahan Shah** coordinated the follow-up experiments, result verification, and GitHub submission. [Experiment comparison](results/tables/part3_val.md) · [Held-out results](results/tables/final_test.md)
 
 ## Sources
 
