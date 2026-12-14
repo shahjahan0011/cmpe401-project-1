@@ -1,6 +1,7 @@
 # large training outputs / weights / data stay out of git
 runs/
 datasets/
+/reproduction/
 *.pt
 *.onnx
 *.engine

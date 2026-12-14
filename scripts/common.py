@@ -12,9 +12,10 @@ os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "configs" / "experiments.yaml"
-RUNS_DIR = ROOT / "runs"          # Ultralytics training output (gitignored, large)
-RESULTS_DIR = ROOT / "results"    # small JSON/CSV/PNG summaries (committed)
-FIG_DIR = ROOT / "report" / "figures"
+OUTPUT_ROOT = Path(os.environ.get("CMPE401_OUTPUT_ROOT", ROOT)).resolve()
+RUNS_DIR = OUTPUT_ROOT / "runs"
+RESULTS_DIR = OUTPUT_ROOT / "results"
+FIG_DIR = OUTPUT_ROOT / "report" / "figures"
 
 META_KEYS = {"base", "part", "description", "model", "train_images"}
 
