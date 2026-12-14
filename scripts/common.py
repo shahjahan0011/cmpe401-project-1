@@ -17,7 +17,7 @@ RUNS_DIR = OUTPUT_ROOT / "runs"
 RESULTS_DIR = OUTPUT_ROOT / "results"
 FIG_DIR = OUTPUT_ROOT / "report" / "figures"
 
-META_KEYS = {"base", "part", "description", "model", "train_images"}
+META_KEYS = {"base", "part", "description", "model", "train_images", "start_from"}
 
 
 def load_registry(path: Path = CONFIG) -> dict:

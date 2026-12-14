@@ -3,10 +3,10 @@
 # Every run inherits `common`, then (optionally) another run via `base:`,
 # then applies its own overrides. Any key here is passed straight to
 # Ultralytics `model.train(...)`, except the bookkeeping keys:
-#   model, base, part, description
+#   model, base, part, description, train_images, start_from
 #
-# Controlled-experiment rule: each non-baseline run changes ONE thing
-# relative to its `base`. Keep it that way so the comparison is valid.
+# Change one setting in each controlled comparison. The final refinement
+# starts from the full-data checkpoint and uses a separate fine-tuning budget.
 
 common:
   data: VisDrone.yaml        # Ultralytics auto-downloads + converts VisDrone-DET (~2.3 GB) on first use
@@ -45,6 +45,12 @@ runs:
     base: baseline
     imgsz: 512
 
+  exp_full512:
+    part: III
+    description: Use all 6471 training images at the same resolution and epoch budget
+    base: exp_imgsz512
+    train_images: 6471
+
   # Optional second Part III variable: model capacity
   exp_yolo11s:
     part: III
@@ -72,6 +78,15 @@ runs:
     description: Part III winner + weight_decay 5e-4 -> 1e-3
     base: exp_imgsz512
     weight_decay: 0.001
+
+  imp_full_refine:
+    part: IV
+    description: Refine the full-data checkpoint for four more epochs at a lower learning rate
+    base: exp_full512
+    start_from: exp_full512
+    epochs: 4
+    lr0: 0.001
+    warmup_epochs: 0
 
   # ---------------- Part V (optional): other YOLO versions ----------------
   # Identical settings to `baseline`; only the architecture changes.

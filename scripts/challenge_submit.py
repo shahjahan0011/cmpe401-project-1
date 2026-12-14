@@ -14,6 +14,7 @@ import json
 import sys
 import zipfile
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import pick_device, results_dir, run_dir, RESULTS_DIR  # noqa: E402
@@ -38,19 +39,30 @@ def main() -> None:
     out = RESULTS_DIR / "challenge" / a.run
     out.mkdir(parents=True, exist_ok=True)
 
-    imgs = sorted(x for x in Path(a.images).iterdir() if x.suffix.lower() in {".jpg", ".jpeg", ".png"})
+    imgs = sorted(x for x in Path(a.images).iterdir() if x.is_file() and x.suffix.lower() in {".jpg", ".jpeg", ".png"})
     if not imgs:
         p.error("--images must contain VisDrone image files")
+    expected = {img.stem for img in imgs}
+    if len(expected) != len(imgs):
+        p.error("each input image must have a distinct filename stem")
     print(f"[challenge] {len(imgs)} images, imgsz={imgsz}, conf={a.conf}")
     files = []
-    for r in model.predict(source=[str(i) for i in imgs], imgsz=imgsz, conf=a.conf, iou=a.iou,
-                           max_det=MAX_DET, device=pick_device(a.device), stream=True, verbose=False):
-        lines = []
-        for (x1, y1, x2, y2), s, c in zip(r.boxes.xyxy.tolist(), r.boxes.conf.tolist(), r.boxes.cls.tolist()):
-            lines.append(f"{x1:.1f},{y1:.1f},{x2 - x1:.1f},{y2 - y1:.1f},{s:.4f},{int(c) + 1},-1,-1")
-        path = out / (Path(r.path).stem + ".txt")
-        path.write_text("\n".join(lines) + ("\n" if lines else ""))
-        files.append(path)
+    with TemporaryDirectory() as temporary:
+        manifest = Path(temporary) / "images.txt"
+        manifest.write_text("\n".join(str(img.resolve()) for img in imgs) + "\n")
+        predictions = model.predict(
+            source=str(manifest), imgsz=imgsz, conf=a.conf, iou=a.iou, max_det=MAX_DET,
+            batch=8, device=pick_device(a.device), stream=True, verbose=False,
+        )
+        for r in predictions:
+            lines = []
+            for (x1, y1, x2, y2), s, c in zip(r.boxes.xyxy.tolist(), r.boxes.conf.tolist(), r.boxes.cls.tolist()):
+                lines.append(f"{x1:.1f},{y1:.1f},{x2 - x1:.1f},{y2 - y1:.1f},{s:.4f},{int(c) + 1},-1,-1")
+            path = out / (Path(r.path).stem + ".txt")
+            path.write_text("\n".join(lines) + ("\n" if lines else ""))
+            files.append(path)
+    if len(files) != len(imgs) or {path.stem for path in files} != expected:
+        raise RuntimeError("Prediction files do not match the test-challenge image names")
 
     zp = out.with_suffix(".zip")
     with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:

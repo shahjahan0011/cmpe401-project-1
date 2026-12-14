@@ -1,0 +1,22 @@
+{
+  "run": "imp_full_refine",
+  "epochs": 4,
+  "tail_epochs": 3,
+  "val_loss_min": 3.7614,
+  "val_loss_min_epoch": 4,
+  "val_loss_final": 3.7614,
+  "val_loss_rise_from_min_pct": 0.0,
+  "train_loss_final": 3.7918,
+  "val_loss_tail_slope_pct_per_epoch": -0.665,
+  "train_loss_tail_slope_pct_per_epoch": -0.89,
+  "gap_val_minus_train_mid": -0.0513,
+  "gap_val_minus_train_final": -0.0304,
+  "best_mAP50-95": 0.1157,
+  "best_mAP_epoch": 4,
+  "final_mAP50-95": 0.1157,
+  "mAP_tail_gain_pct": 3.32,
+  "verdict": "STILL IMPROVING AT THE TRAINING LIMIT",
+  "advice": "At least one validation measure is still improving over the final epochs. Try a cosine learning rate schedule at the same training budget.",
+  "suggested_part_iv_run": "imp_cos_lr",
+  "caveat": "YOLO measures training loss on augmented images and validation loss on unaugmented images. Use the validation-loss trend and mAP together when judging fit."
+}

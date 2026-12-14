@@ -35,17 +35,28 @@ case "${1:-help}" in
   part4)   # improvement cycle; pass the run suggested by part2, default imp_cos_lr
     RUN=${2:-imp_cos_lr}
     BASE=$("$PY" -c 'import sys; sys.path.insert(0,"scripts"); from common import resolve_run; print(resolve_run(sys.argv[1])["base"])' "$RUN")
+    REPORT=part4
+    if [[ "$RUN" == imp_full_refine ]]; then
+      REPORT=refine
+    fi
     train "$RUN"
     evaluate "$RUN"
     "$PY" scripts/diagnose_fit.py "$BASE" "$RUN"
-    "$PY" scripts/plot_losses.py "$BASE" "$RUN" --overlay overlay_part4
-    "$PY" scripts/compare.py "$BASE" "$RUN" --ref "$BASE" --out part4
+    "$PY" scripts/plot_losses.py "$BASE" "$RUN" --overlay "overlay_$REPORT"
+    "$PY" scripts/compare.py "$BASE" "$RUN" --ref "$BASE" --out "$REPORT"
     ;;
   part5)   # optional: other YOLO versions at baseline settings
     train cmp_yolov8n
     evaluate cmp_yolov8n
     "$PY" scripts/plot_losses.py baseline cmp_yolov8n --overlay overlay_part5
     "$PY" scripts/compare.py baseline cmp_yolov8n --ref baseline --out part5
+    ;;
+  full)   # change training-set size while preserving the 512-pixel run's settings
+    train exp_full512
+    evaluate exp_full512
+    "$PY" scripts/diagnose_fit.py exp_full512
+    "$PY" scripts/plot_losses.py exp_imgsz512 exp_full512 --overlay overlay_full
+    "$PY" scripts/compare.py exp_imgsz512 exp_full512 --ref exp_imgsz512 --out full
     ;;
   final)   # held-out numbers on VisDrone test-dev for the explicitly selected models
     shift
@@ -56,6 +67,6 @@ case "${1:-help}" in
     "$PY" scripts/compare.py "$@" --split test --out final
     ;;
   *)
-    echo "usage: ./run_all.sh {probe|part1|part2|part3|part4 [imp_cos_lr|imp_regularize]|part5|final [run ...]}"
+    echo "usage: ./run_all.sh {probe|part1|part2|part3|part4 [run]|part5|full|final [run ...]}"
     ;;
 esac

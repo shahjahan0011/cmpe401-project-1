@@ -77,18 +77,18 @@
   "gflops": 4.2,
   "weights_MB": 5.47,
   "val_speed_ms_per_img": {
-    "preprocess": 0.14,
-    "inference": 0.8,
+    "preprocess": 0.27,
+    "inference": 1.55,
     "loss": 0.0,
-    "postprocess": 3.2
+    "postprocess": 12.24
   },
   "train_wall_time_h": 0.08,
   "latency_batch1": {
     "n_images": 100,
-    "preprocess_ms": 0.95,
-    "inference_ms": 4.33,
-    "postprocess_ms": 3.63,
-    "end_to_end_ms": 12.53,
-    "fps": 79.8
+    "preprocess_ms": 2.42,
+    "inference_ms": 11.19,
+    "postprocess_ms": 5.25,
+    "end_to_end_ms": 24.69,
+    "fps": 40.5
   }
 }

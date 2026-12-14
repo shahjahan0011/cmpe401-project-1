@@ -90,7 +90,12 @@ def main() -> None:
                 if key in cfg and key not in {"data", "model"}
             })
         else:
-            model = YOLO(cfg["model"])
+            weights = cfg["model"]
+            if source := cfg.get("start_from"):
+                weights = run_dir(source) / "weights" / "best.pt"
+                if not weights.is_file():
+                    raise SystemExit(f"Train {source} before starting {name}: {weights} is missing")
+            model = YOLO(str(weights))
             settings = train_kwargs(cfg)
             if count := cfg.get("train_images"):
                 descriptor, selected = training_subset(cfg["data"], count, cfg["seed"])
